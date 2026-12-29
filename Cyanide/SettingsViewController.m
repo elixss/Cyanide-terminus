@@ -10810,7 +10810,15 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             NSSet<NSString *> *carPlayOnlyKeys = pendingOnly ? settings_run_only_keys() : nil;
             BOOL runCarPlaySiri = [carPlayOnlyKeys containsObject:kSettingsCarPlayWithoutSiriEnabled] &&
                                   !ios27_unavailable_key(kSettingsCarPlayWithoutSiriEnabled);
+            // A Terminus run can connect to only one process. Decide the
+            // dedicated CarPlay/Powercuff target before expanding a pending
+            // run into a full SpringBoard refresh.
+            BOOL oneConnection = TerminusDuoRemoteCallSupported();
+            BOOL dedicatedOtherTarget = oneConnection &&
+                (runCarPlaySiri ||
+                 [carPlayOnlyKeys isEqualToSet:[NSSet setWithObject:kSettingsPowercuffEnabled]]);
             BOOL forceSpringBoardRefresh = (runPowercuff || runCarPlaySiri) &&
+                                           !dedicatedOtherTarget &&
                                            settings_has_persistent_springboard_remote_call_user();
             BOOL springBoardPendingOnly = pendingOnly && !forceSpringBoardRefresh;
             BOOL statBarEnabled = [d boolForKey:kSettingsStatBarEnabled];
@@ -10876,15 +10884,16 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL undoDarkTweaks = settings_dark_tweaks_undo_needed(d, scopedKeys);
             // iOS 27: one connection per launch, to one process. A run for
             // CarPlay or Powercuff alone leaves SpringBoard's leftovers for later.
-            BOOL oneConnection = TerminusDuoRemoteCallSupported();
-            if (oneConnection &&
-                (runCarPlaySiri ||
-                 [scopedKeys isEqualToSet:[NSSet setWithObject:kSettingsPowercuffEnabled]])) {
+            if (dedicatedOtherTarget) {
                 relockPreviews = NO;
                 restoreLayoutExtras = NO;
                 cleanupDisabledSpringBoardTweaks = NO;
                 undoDarkTweaks = NO;
                 forceSpringBoardRefresh = NO;
+                // These new one-shot tweaks must not turn a CarPlay or
+                // Powercuff-only run into a second SpringBoard connection.
+                runCameraControlFlashlight = NO;
+                runForce120Hz = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
             BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runCameraControlFlashlight || runForce120Hz || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;

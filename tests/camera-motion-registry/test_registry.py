@@ -53,4 +53,13 @@ assert "if (runForce120Hz) total++;" in settings
 assert "camera_control_flashlight_supported_device()" in catalog
 assert "force120hz_supported()" in catalog
 
+# Beta 7 permits one process connection per run. A scoped CarPlay/Powercuff
+# run must suppress both new SpringBoard tweaks before needsSpringBoardWork is
+# computed, even when a pending refresh initially widened the run scope.
+one_connection = settings.split("BOOL dedicatedOtherTarget = oneConnection &&", 1)[1]
+assert "!dedicatedOtherTarget &&" in one_connection.split("BOOL springBoardPendingOnly =", 1)[0]
+one_connection = one_connection.split("BOOL needsSpringBoardWork =", 1)[0]
+assert "runCameraControlFlashlight = NO;" in one_connection
+assert "runForce120Hz = NO;" in one_connection
+
 print("camera and motion registry ok")
