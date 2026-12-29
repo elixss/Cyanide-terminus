@@ -376,15 +376,15 @@ static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
                                      enabledKey:kSettingsCameraControlFlashlightEnabled
                                           isNew:YES];
         cameraControlFlashlight.settingsSection = kSecCameraControlFlashlight;
-        cameraControlFlashlight.unstableWarning = @"Only the exact iPhone 17 Pro Max / 24B156 layout is admitted in this first port. Do not combine Camera Control owners in one boot; an unknown older observer could toggle twice.";
+        cameraControlFlashlight.unstableWarning = @"Only the exact iPhone 17 Pro Max / 24B156 layout is admitted in this first port. This Cyanide port has not been live-tested. Do not combine Camera Control owners in one boot; an unknown older observer could toggle twice.";
         if (!camera_control_flashlight_supported_device()) {
             cameraControlFlashlight.installDisabledReason = @"This first port is limited to iPhone18,2 / 24B156.";
         }
 
         Package *force120Hz = [[Package alloc] initWithIdentifier:@"com.elixss.force120hz-24b156"
                                            name:@"Force 120 Hz (24B156)"
-                               shortDescription:@"120 Hz for newly launched apps; optional Home Screen"
-                                longDescription:@"SpringBoard injects the QuartzCore CA_FORCE_120HZ launch option into newly launched app processes. Apps-only is the default. In Settings you can also set SpringBoard's own QuartzCore option for the Home Screen, although that can make app transitions less smooth. Always-On Display retains its low-refresh behavior. The change lasts until respring or reboot; no display preference file is written.\n\nPorted from SmoothEnabler by elixss. This 24B156 RAM-only route is distinct from the touch/VFD preference approach proposed in upstream PR #117."
+                               shortDescription:@"Prefer 120 Hz for newly launched apps; optional Home Screen"
+                                longDescription:@"SpringBoard passes the QuartzCore CA_FORCE_120HZ launch option to newly launched apps, requesting 120 Hz while they animate. Apps-only is the default. In Settings you can also request 120 Hz for the Home Screen, although that can make app transitions less smooth. iOS still chooses the actual display rate. Always-On Display retains its low-refresh behavior. The SpringBoard-side change lasts until respring or reboot; no display preference file is written.\n\nPorted from SmoothEnabler by elixss. This 24B156 RAM-only route is distinct from the touch/VFD preference approach proposed in upstream PR #117."
                                         version:version
                                          author:@"elixss"
                                        category:@"SpringBoard"
@@ -393,7 +393,7 @@ static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
                                      enabledKey:kSettingsElixssForce120HzEnabled
                                           isNew:YES];
         force120Hz.settingsSection = kSecForce120Hz;
-        force120Hz.unstableWarning = @"Only the exact iPhone18,2 / 24B156 target is admitted. This first Cyanide port has not been tested on a device. Apps launched before applying may need a restart. Home Screen mode can make transitions hitch; use Apps-only first.";
+        force120Hz.unstableWarning = @"Only the exact iPhone18,2 / 24B156 target is admitted. This Cyanide port has not been live-tested. Apps launched before applying may need a restart. Home Screen mode can make transitions hitch; use Apps-only first.";
         if (!force120hz_supported()) {
             force120Hz.installDisabledReason = @"This first port is limited to iPhone18,2 / 24B156.";
         }

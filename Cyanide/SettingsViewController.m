@@ -2382,7 +2382,15 @@ static void settings_stop_disabled_applied_springboard_tweaks_locked(NSUserDefau
         @try {
             bool stopped = g_springboard_rc_ready ? entry->stop(NO) : false;
             if (entry->forget) entry->forget();
-            settings_mark_tweak_applied(entry->key, NO);
+            BOOL retryableCameraMotion =
+                [entry->key isEqualToString:kSettingsCameraControlFlashlightEnabled] ||
+                [entry->key isEqualToString:kSettingsElixssForce120HzEnabled];
+            if (stopped || !retryableCameraMotion) {
+                settings_mark_tweak_applied(entry->key, NO);
+            } else {
+                log_user("[WARN] %s stop was not verified; removal stays queued for retry.\n",
+                         entry->name ?: "SpringBoard tweak");
+            }
             printf("[SETTINGS] disabled %s cleanup result=%d\n",
                    entry->name ?: "tweak",
                    stopped);
@@ -11815,8 +11823,11 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                  ok ? "" : (!supported ? "unsupported device/build" :
                                                (camera_control_flashlight_last_error() ?: "unknown error")));
                         if (!ok) [runWarnings addObject:@"Camera Control Flashlight"];
-                    } else if (!cameraControlFlashlightEnabled) {
-                        if (!camera_control_flashlight_stop_in_session()) {
+                    } else if (!cameraControlFlashlightEnabled &&
+                               settings_tweak_is_applied(kSettingsCameraControlFlashlightEnabled)) {
+                        if (camera_control_flashlight_stop_in_session()) {
+                            settings_mark_tweak_applied(kSettingsCameraControlFlashlightEnabled, NO);
+                        } else {
                             log_user("[WARN] Camera Control Flashlight undo uncertain; restart clears its in-memory link.\n");
                             [runWarnings addObject:@"Camera Control Flashlight undo"];
                         }
@@ -11841,8 +11852,11 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                  ok ? "" : ": ",
                                  ok ? "" : (force120hz_last_error() ?: "unknown error"));
                         if (!ok) [runWarnings addObject:@"Force 120 Hz"];
-                    } else if (!force120HzEnabled) {
-                        if (!force120hz_stop_in_session()) {
+                    } else if (!force120HzEnabled &&
+                               settings_tweak_is_applied(kSettingsElixssForce120HzEnabled)) {
+                        if (force120hz_stop_in_session()) {
+                            settings_mark_tweak_applied(kSettingsElixssForce120HzEnabled, NO);
+                        } else {
                             log_user("[WARN] Force 120 Hz undo uncertain; restart clears its in-memory change.\n");
                             [runWarnings addObject:@"Force 120 Hz undo"];
                         }
@@ -17921,14 +17935,14 @@ static const NSInteger kPasscodePreviewRow = 1;
     BOOL applied = settings_tweak_is_applied(kSettingsCameraControlFlashlightEnabled);
     return @[
         @{ @"kind": @"info",
-           @"title": applied ? @"Camera Control: Flashlight linked" : (requested ? @"Camera Control: Pending or unverified" : @"Camera Control: Not requested"),
-           @"subtitle": @"A single press toggles the native flashlight, including while locked. The link lives in SpringBoard memory until respring or reboot. After a failed apply, restart before retrying." },
+           @"title": applied ? CyanideLocalized(@"Camera Control: Flashlight linked") : (requested ? CyanideLocalized(@"Camera Control: Pending or unverified") : CyanideLocalized(@"Camera Control: Not requested")),
+           @"subtitle": CyanideLocalized(@"A single press toggles the native flashlight, including while locked. The link lives in SpringBoard memory until respring or reboot. After a failed apply, restart before retrying.") },
         @{ @"kind": @"info",
-           @"title": @"Double-click app stays in iOS Settings",
-           @"subtitle": @"In Settings › Camera › Camera Control, choose an app and Double Click. Cyanide waits for iOS's second click; a real double click leaves the flashlight unchanged. With Single Click, choose None for Launch Camera." },
+           @"title": CyanideLocalized(@"Double-click app stays in iOS Settings"),
+           @"subtitle": CyanideLocalized(@"In Settings › Camera › Camera Control, choose an app and Double Click. Cyanide waits for iOS's second click; a real double click leaves the flashlight unchanged. With Single Click, choose None for Launch Camera.") },
         @{ @"kind": @"info",
-           @"title": @"Use one Camera Control owner per boot",
-           @"subtitle": @"Activate after a fresh restart. Do not also activate Camera Torch or Samae's Camera Control link in that boot; a duplicate observer could toggle the flashlight twice." },
+           @"title": CyanideLocalized(@"Use one Camera Control owner per boot"),
+           @"subtitle": CyanideLocalized(@"Activate after a fresh restart. Do not also activate Camera Torch or Samae's Camera Control link in that boot; a duplicate observer could toggle the flashlight twice.") },
     ];
 }
 
@@ -17940,11 +17954,11 @@ static const NSInteger kPasscodePreviewRow = 1;
     BOOL home = [d boolForKey:kSettingsElixssForce120HzIncludeSpringBoard];
     return @[
         @{ @"kind": @"info",
-           @"title": applied ? (home ? @"Force 120 Hz: Apps + Home Screen" : @"Force 120 Hz: Apps") : (requested ? @"Force 120 Hz: Pending update" : @"Force 120 Hz: Not requested"),
-           @"subtitle": @"Apps-only affects apps launched after this tweak is applied. A prior mode can stay active until Apply or respring. No display preference file is written." },
+           @"title": applied ? (home ? CyanideLocalized(@"Force 120 Hz: Apps + Home Screen") : CyanideLocalized(@"Force 120 Hz: Apps")) : (requested ? CyanideLocalized(@"Force 120 Hz: Pending update") : CyanideLocalized(@"Force 120 Hz: Not requested")),
+           @"subtitle": CyanideLocalized(@"Apps-only requests 120 Hz in apps launched after this tweak is applied. iOS determines the actual rate. A prior mode can stay active until Apply or respring. No display preference file is written.") },
         @{ @"kind": @"toggle", @"key": kSettingsElixssForce120HzIncludeSpringBoard,
-           @"title": @"Include Home Screen",
-           @"subtitle": @"Optional. SpringBoard 120 Hz can make some app transitions less smooth; Apps-only is the default." },
+           @"title": CyanideLocalized(@"Include Home Screen"),
+           @"subtitle": CyanideLocalized(@"Optional. Requesting 120 Hz for SpringBoard can make some app transitions less smooth; Apps-only is the default.") },
     ];
 }
 
@@ -18118,14 +18132,14 @@ static const NSInteger kPasscodePreviewRow = 1;
                          @"value": settings_tweak_is_applied(kSettingsAppSwitcherGridEnabled) ? @"Grid" : @"Stock"}];
     } else if (section == SectionCameraControlFlashlight) {
         BOOL requested = [d boolForKey:kSettingsCameraControlFlashlightEnabled];
-        [out addObject:@{@"title": @"Camera Control",
-                         @"value": settings_tweak_is_applied(kSettingsCameraControlFlashlightEnabled) ? @"Flashlight" : (requested ? @"Pending" : @"Off")}];
+        [out addObject:@{@"title": CyanideLocalized(@"Camera Control"),
+                         @"value": settings_tweak_is_applied(kSettingsCameraControlFlashlightEnabled) ? CyanideLocalized(@"Flashlight") : (requested ? CyanideLocalized(@"Pending") : CyanideLocalized(@"Off"))}];
     } else if (section == SectionForce120Hz) {
         BOOL requested = [d boolForKey:kSettingsElixssForce120HzEnabled];
         BOOL applied = settings_tweak_is_applied(kSettingsElixssForce120HzEnabled);
         BOOL home = [d boolForKey:kSettingsElixssForce120HzIncludeSpringBoard];
-        [out addObject:@{@"title": @"120 Hz",
-                         @"value": applied ? (home ? @"Apps + Home Screen" : @"Apps") : (requested ? @"Pending" : @"Off")}];
+        [out addObject:@{@"title": CyanideLocalized(@"120 Hz"),
+                         @"value": applied ? (home ? CyanideLocalized(@"Apps + Home Screen") : CyanideLocalized(@"Apps")) : (requested ? CyanideLocalized(@"Pending") : CyanideLocalized(@"Off"))}];
     } else if (section == SectionFloatingDock) {
         [out addObject:@{@"title": @"Dock",
                          @"value": settings_tweak_is_applied(kSettingsFloatingDockEnabled) ? @"iPad" : @"Stock"}];
@@ -18245,8 +18259,8 @@ static const NSInteger kPasscodePreviewRow = 1;
 #endif
         @{ @"title": @"Gravity Lite",       @"icon": @"arrow.down.circle.fill",              @"color": [UIColor systemGreenColor],  @"section": @(SectionGravityLite) },
         @{ @"title": @"App Switcher Grid",  @"icon": @"square.grid.2x2.fill",                @"color": [UIColor systemOrangeColor], @"section": @(SectionAppSwitcherGrid) },
-        @{ @"title": @"Camera Control Flashlight", @"icon": @"flashlight.on.fill",             @"color": [UIColor systemYellowColor], @"section": @(SectionCameraControlFlashlight) },
-        @{ @"title": @"Force 120 Hz",      @"icon": @"display",                                @"color": [UIColor systemCyanColor],   @"section": @(SectionForce120Hz) },
+        @{ @"title": CyanideLocalized(@"Camera Control Flashlight"), @"icon": @"flashlight.on.fill",             @"color": [UIColor systemYellowColor], @"section": @(SectionCameraControlFlashlight) },
+        @{ @"title": CyanideLocalized(@"Force 120 Hz"),      @"icon": @"display",                                @"color": [UIColor systemCyanColor],   @"section": @(SectionForce120Hz) },
         @{ @"title": @"iPad Dock",          @"icon": @"dock.rectangle",                      @"color": [UIColor systemBlueColor],   @"section": @(SectionFloatingDock) },
         @{ @"title": @"Auto-Close Switcher Cards", @"icon": @"rectangle.stack.badge.minus",  @"color": [UIColor systemRedColor],    @"section": @(SectionSwitcherAutoClose) },
         @{ @"title": @"Carrier Alias",      @"icon": @"simcard.2",                           @"color": [UIColor systemGreenColor],  @"section": @(SectionCarrierAlias) },
@@ -18697,10 +18711,10 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return @"Runtime patch. It changes SpringBoard's app switcher style in memory, writes no system files, and a respring restores stock. Unsupported builds may glitch the app switcher or crash SpringBoard.";
     }
     if (s == SectionCameraControlFlashlight) {
-        return @"One boot, one Camera Control owner. Apply after a fresh restart and leave Camera Torch and Samae's Camera Control link off. iOS controls whether a double click opens an app; Cyanide only delays the single-click flashlight until the second-click window closes.";
+        return CyanideLocalized(@"One boot, one Camera Control owner. Apply after a fresh restart and leave Camera Torch and Samae's Camera Control link off. iOS controls whether a double click opens an app; Cyanide only delays the single-click flashlight until the second-click window closes.");
     }
     if (s == SectionForce120Hz) {
-        return @"Apps-only is the default. Include Home Screen is optional and may make app transitions less smooth. Only newly launched apps receive the launch option; re-run Apply Tweaks after changing this choice. Always-On Display retains its low-refresh behavior.";
+        return CyanideLocalized(@"Apps-only is the default. Include Home Screen is optional and may make app transitions less smooth. Only newly launched apps receive the launch option; re-run Apply Tweaks after changing this choice. iOS still chooses the actual rate; Always-On Display retains its low-refresh behavior.");
     }
     if (s == SectionFloatingDock) {
         return @"SpringBoard's own iPad-style Dock with the App Library button, created in memory for the current SpringBoard session. Writes no system files; it turns on SpringBoard's \"App Library in Dock\" preference while active and off again when you turn the tweak off. Works together with Disable App Library: the App Library is then only in the Dock.\n\nPorted from hxhlb/cyanide (Banana).";
